@@ -40,11 +40,20 @@ COPY --chown=erp:erp alembic ./alembic
 COPY --chown=erp:erp app ./app
 
 USER erp
+
+# A platform host (Railway, Render, Fly) hands the container the port it wants
+# the process to listen on and routes to nothing else. 8000 is the default, so
+# the compose stack, the published port and a bare `docker run` are unchanged.
+ENV PORT=8000
 EXPOSE 8000
 
 # The orchestrator decides whether the instance is in rotation; the readiness
-# probe reports the database, not just the process.
+# probe reports the database, not just the process. Shell form on purpose:
+# PORT has to expand when the probe runs, not when the image is built.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl -fsS http://localhost:8000/health/ready || exit 1
+    CMD curl -fsS "http://localhost:${PORT}/health/ready" || exit 1
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+# `exec` so uvicorn replaces the shell and becomes PID 1: without it the
+# shell holds PID 1, SIGTERM never reaches uvicorn, and every deploy ends in
+# a ten-second kill instead of a graceful shutdown.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT}\" --proxy-headers"]

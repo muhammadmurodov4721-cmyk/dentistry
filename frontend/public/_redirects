@@ -1,0 +1,7 @@
+# Single-page app: an unknown path is a client route, not a missing file.
+# This is the static-host equivalent of `try_files $uri $uri/ /index.html` in
+# nginx.conf, and without it a reload on /patients/<id> returns 404.
+#
+# 200 (rewrite), not 302: the URL the user is on must stay the URL they see,
+# or the router loads the wrong screen.
+/*    /index.html    200

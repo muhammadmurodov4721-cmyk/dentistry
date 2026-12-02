@@ -80,12 +80,17 @@ def get_engine() -> AsyncEngine:
     global _engine
     if _engine is None:
         settings = get_settings()
-        kwargs: dict[str, Any] = {
-            "echo": False,
+        connect_args: dict[str, Any] = {
             # Statement cache off: pgbouncer in transaction mode (the likely
             # production deployment) cannot keep prepared statements.
-            "connect_args": {"statement_cache_size": 0},
+            "statement_cache_size": 0,
         }
+        if settings.postgres_sslmode:
+            # asyncpg takes the libpq mode name as `ssl`; it does not read an
+            # `sslmode` query parameter off the URL the way psycopg does, so
+            # putting one there would be quietly ignored.
+            connect_args["ssl"] = settings.postgres_sslmode
+        kwargs: dict[str, Any] = {"echo": False, "connect_args": connect_args}
         if settings.app_env == "test":
             # Each test gets its own event loop, and a pooled connection
             # cannot move between loops — it surfaces as "attached to a

@@ -120,6 +120,7 @@ reference/           The legacy workbook (untracked; see below)
 | [TESTING.md](docs/TESTING.md) | Test strategy and how to run each suite |
 | [DECISIONS.md](docs/DECISIONS.md) | Architectural decisions and their reasoning |
 | [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | Feature-by-feature state against the definition of done |
+| [DEPLOY.md](docs/DEPLOY.md) | Hosting a shared demo on seeded data — explicitly not a production guide |
 
 ## The reference workbook
 

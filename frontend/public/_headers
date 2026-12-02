@@ -1,0 +1,26 @@
+# Static-host equivalent of nginx.conf + security-headers.conf, for a deploy
+# to Cloudflare Pages or Netlify. Keep the two in step: a header dropped here
+# is a header the deployed site does not send, and nothing fails loudly.
+#
+# Rules are deliberately non-overlapping per header name. Where several rules
+# match one path, a host may combine the values rather than let the most
+# specific win, and "no-store, public, max-age=31536000" is not a cache policy
+# anyone intended.
+
+# Every response.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Cross-Origin-Opener-Policy: same-origin
+
+# Hashed filenames, so these are safe to cache for a long time.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The entry document must never be cached, or a deploy leaves a client holding
+# stale asset hashes that no longer exist.
+/
+  Cache-Control: no-store
+/index.html
+  Cache-Control: no-store

@@ -24,6 +24,10 @@ INSECURE_SECRETS = {
     "changeme",
 }
 
+# libpq SSL modes. Both drivers in use understand these spellings: psycopg
+# takes one as the `sslmode` connection parameter, asyncpg as `ssl`.
+SSL_MODES = frozenset({"disable", "allow", "prefer", "require", "verify-ca", "verify-full"})
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -46,6 +50,13 @@ class Settings(BaseSettings):
     postgres_db: str = "erp"
     postgres_user: str = "erp"
     postgres_password: str = ""
+    #: Empty leaves each driver's own default in place, which is what a
+    #: container talking to another container on a private network wants.
+    #: A managed database (Neon, Supabase, a provider's public proxy) accepts
+    #: TLS only, and a deployment against one sets `require` or stricter so
+    #: that an unencrypted connection fails at startup instead of silently
+    #: being what the driver happened to negotiate.
+    postgres_sslmode: str = ""
 
     redis_url: str = "redis://localhost:6379/0"
 
@@ -82,6 +93,23 @@ class Settings(BaseSettings):
     def _upper(cls, value: str) -> str:
         return value.upper()
 
+    @field_validator("postgres_sslmode")
+    @classmethod
+    def _known_ssl_mode(cls, value: str) -> str:
+        """Reject a misspelt mode here rather than at the first connection.
+
+        A typo is otherwise found only when something tries to connect — during
+        a migration, or on the first request after a deploy — and the error
+        names the driver rather than the setting that caused it.
+        """
+        cleaned = value.strip().lower()
+        if cleaned and cleaned not in SSL_MODES:
+            raise ValueError(
+                f"POSTGRES_SSLMODE must be one of {', '.join(sorted(SSL_MODES))} "
+                f"(or empty for the driver default), not {value!r}"
+            )
+        return cleaned
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def cors_origin_list(self) -> list[str]:
@@ -105,7 +133,12 @@ class Settings(BaseSettings):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def sync_database_url(self) -> str:
-        """Synchronous URL. Alembic runs migrations through this one."""
+        """Synchronous URL. Alembic runs migrations through this one.
+
+        psycopg reads the SSL mode from the URL, where asyncpg takes it as a
+        connection argument instead (see `app.core.db`). Same policy, two
+        spellings, because the drivers differ — not because the deployment does.
+        """
         return str(
             PostgresDsn.build(
                 scheme="postgresql+psycopg",
@@ -114,6 +147,7 @@ class Settings(BaseSettings):
                 host=self.postgres_host,
                 port=self.postgres_port,
                 path=self.postgres_db,
+                query=f"sslmode={self.postgres_sslmode}" if self.postgres_sslmode else None,
             )
         )
 
